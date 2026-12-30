@@ -253,3 +253,6 @@ button.on{
 
 /* replace-mode textbox: transparent so the patched original bg shows through */
 .tbox.naked{background:transparent!important;border-color:rgba(59,130,246,.28)!important}
+
+/* distinct hover for the Snip button - green vs the red Record hover */
+#wSnip.w-btn:hover{background:#16a34a}
