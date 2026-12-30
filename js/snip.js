@@ -934,8 +934,8 @@
     }
   }
 
-  /* ---------- bake DOM objects into canvas & save ---------- */
-  async function finishSave(copyOnly) {
+  /* ---------- composite DOM objects onto an offscreen canvas ---------- */
+  async function bakeOut() {
     render(); // flatten ops onto visible canvas first
     const c = cv();
     const cr = c.getBoundingClientRect();
@@ -967,6 +967,12 @@
       await new Promise(res => { if (img.complete) res(); else { img.onload = res; img.onerror = res; } });
       try { x.drawImage(img, (r.left - cr.left) / stageScale, (r.top - cr.top) / stageScale, r.width / stageScale, r.height / stageScale); } catch (e) {}
     }
+    return out;
+  }
+
+  /* ---------- bake DOM objects into canvas & save ---------- */
+  async function finishSave(copyOnly) {
+    const out = await bakeOut();
     const blob = await new Promise(r => out.toBlob(r, 'image/png'));
     const name = 'snip-' + stamp() + '.png';
     if (copyOnly) { (await copyImageToClipboard(blob)) ? toast('Copied to clipboard', 'ok') : toast('Copy failed', 'err'); }
@@ -978,6 +984,66 @@
       } else toast('Save canceled', 'err');
     }
   }
+
+  /* ---------- print the snip on any paper size ----------
+   * Prints through the real system dialog: a #printSheet div holds only the
+   * finished image, and an injected @page rule sets the chosen paper size so
+   * the printer gets an exact A4/Letter/etc page — not the editor UI. */
+  const PAPER = [
+    ['A4', 210, 297], ['A3', 297, 420], ['A5', 148, 210], ['A6', 105, 148],
+    ['B4', 250, 353], ['B5', 176, 250],
+    ['Letter', 215.9, 279.4], ['Legal', 215.9, 355.6], ['Ledger / Tabloid', 279.4, 431.8],
+    ['Executive', 184.2, 266.7],
+    ['Photo 4 x 6 in', 101.6, 152.4], ['Photo 5 x 7 in', 127, 177.8],
+    ['Envelope DL', 110, 220], ['Envelope C5', 162, 229]
+  ];
+  function printSnip() {
+    let m = document.getElementById('printMenu');
+    if (m) { m.remove(); return; }
+    m = document.createElement('div');
+    m.id = 'printMenu';
+    m.style.cssText = 'position:fixed;top:64px;right:14px;z-index:99999;background:#111827;color:#e5e7eb;' +
+      'border:1px solid #374151;border-radius:10px;padding:14px;font:13px system-ui,sans-serif;' +
+      'box-shadow:0 8px 30px rgba(0,0,0,.55);min-width:220px';
+    const opts = PAPER.map((p, i) => `<option value="${i}">${p[0]}  (${p[1]} x ${p[2]} mm)</option>`).join('');
+    m.innerHTML =
+      '<div style="font-weight:600;margin-bottom:10px">Print snip</div>' +
+      '<label style="display:block;margin-bottom:4px;color:#9ca3af">Paper size</label>' +
+      `<select id="prSize" style="width:100%;margin-bottom:10px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">${opts}</select>` +
+      '<label style="display:block;margin-bottom:4px;color:#9ca3af">Orientation</label>' +
+      '<select id="prOrient" style="width:100%;margin-bottom:12px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">' +
+      '<option value="p">Portrait</option><option value="l">Landscape</option></select>' +
+      '<div style="display:flex;gap:8px">' +
+      '<button id="prGo" style="flex:1;padding:7px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:600">Print</button>' +
+      '<button id="prNo" style="flex:1;padding:7px;background:#374151;color:#e5e7eb;border:0;border-radius:6px;cursor:pointer">Cancel</button></div>';
+    document.body.appendChild(m);
+    m.querySelector('#prNo').onclick = () => m.remove();
+    m.querySelector('#prGo').onclick = async () => {
+      const p = PAPER[+m.querySelector('#prSize').value];
+      const land = m.querySelector('#prOrient').value === 'l';
+      m.remove();
+      const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
+      const out = await bakeOut();
+      const st = document.createElement('style');
+      st.textContent = `@page{size:${w}mm ${h}mm;margin:0}` +
+        '@media print{body>*:not(#printSheet){display:none!important}' +
+        '#printSheet{display:block!important;position:fixed;inset:0}' +
+        '#printSheet img{width:100%;height:100%;object-fit:contain}}';
+      document.head.appendChild(st);
+      const holder = document.createElement('div');
+      holder.id = 'printSheet';
+      holder.style.display = 'none';
+      const img = document.createElement('img');
+      holder.appendChild(img);
+      document.body.appendChild(holder);
+      const done = () => { st.remove(); holder.remove(); window.onafterprint = null; };
+      window.onafterprint = done;
+      img.onload = () => { window.print(); setTimeout(done, 60000); };
+      img.src = out.toDataURL('image/png');
+      if (img.complete) img.onload();
+    };
+  }
+
   function wrapText(x, text, px, py, maxW, lh) {
     const words = text.split(/\n|\s/).filter(Boolean);
     let line = '', yy = py;
@@ -1050,6 +1116,7 @@
     });
     $('#ebSave').onclick = () => finishSave(false);
     $('#ebCopy').onclick = () => finishSave(true);
+    $('#ebPrint').onclick = printSnip;
     $('#ebCancel').onclick = closeEditor;
     // — hides the overlay (desktop mode) or closes the stage (browser)
     $('#ebMin').onclick = () => { EM.on ? EM.mode('widget') : closeEditor(); };
