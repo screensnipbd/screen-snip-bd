@@ -75,13 +75,32 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // drag the floating widget anywhere on the desktop
   const wEl = $('#widget');
-  if (EM.on && wEl) {
+  if (wEl) {
     wEl.style.cursor = 'move';
-    wEl.addEventListener('mousedown', e => {
-      if (e.target.closest('button')) return;
-      const mv = ev => window.electronMoveBy && electronMoveBy(ev.movementX, ev.movementY);
-      const up = () => { window.removeEventListener('mousemove', mv); window.removeEventListener('mouseup', up); };
-      window.addEventListener('mousemove', mv); window.addEventListener('mouseup', up);
+    // Pointer capture is essential: the window is only 64px wide, so without it
+    // the cursor leaves the window after a few px and mousemove stops arriving --
+    // the widget appeared "undraggable".
+    wEl.addEventListener('pointerdown', e => {
+      if (e.target.closest('button,a,select,input')) return;
+      e.preventDefault();
+      try { wEl.setPointerCapture(e.pointerId); } catch (_) {}
+      const mv = ev => {
+        if (window.electronMoveBy) electronMoveBy(ev.movementX, ev.movementY);
+        else { // plain-browser fallback: move the element itself
+          const r = wEl.getBoundingClientRect();
+          wEl.style.left = (r.left + ev.movementX) + 'px';
+          wEl.style.top = (r.top + ev.movementY) + 'px';
+          wEl.style.right = 'auto'; wEl.style.bottom = 'auto';
+        }
+      };
+      const up = () => {
+        wEl.removeEventListener('pointermove', mv);
+        wEl.removeEventListener('pointerup', up);
+        wEl.removeEventListener('pointercancel', up);
+      };
+      wEl.addEventListener('pointermove', mv);
+      wEl.addEventListener('pointerup', up);
+      wEl.addEventListener('pointercancel', up);
     });
   }
 
