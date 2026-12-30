@@ -1004,34 +1004,61 @@
     m.id = 'printMenu';
     m.style.cssText = 'position:fixed;top:64px;right:14px;z-index:99999;background:#111827;color:#e5e7eb;' +
       'border:1px solid #374151;border-radius:10px;padding:14px;font:13px system-ui,sans-serif;' +
-      'box-shadow:0 8px 30px rgba(0,0,0,.55);width:240px';
+      'box-shadow:0 8px 30px rgba(0,0,0,.55);width:250px';
     const opts = PAPER.map((p, i) => `<option value="${i}">${p[0]}  (${p[1]} x ${p[2]} mm)</option>`).join('');
+    // margin stepper rows: [side, css-left] â€” value shown in mm, +/- 1mm steps
+    const sides = [['t', 'Top'], ['r', 'Right'], ['b', 'Bottom'], ['l', 'Left']];
+    const mg = { t: 10, r: 10, b: 10, l: 10 }; // default 10mm all around
     m.innerHTML =
       '<div style="font-weight:600;margin-bottom:10px">Print snip</div>' +
-      // live paper preview â€” resizes to the chosen paper's aspect ratio
-      '<div id="prPrev" style="margin:0 auto 10px;background:#fff;border:1px solid #4b5563;' +
-      'box-shadow:0 1px 4px rgba(0,0,0,.4);overflow:hidden;display:flex;align-items:center;justify-content:center">' +
-      '<img id="prPrevImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div>' +
+      // live paper preview: outer box = paper, inner dashed box = printable area,
+      // image sits inside it exactly as it will on the page
+      '<div id="prPrev" style="position:relative;margin:0 auto 10px;background:#fff;border:1px solid #4b5563;' +
+      'box-shadow:0 1px 4px rgba(0,0,0,.4);overflow:hidden">' +
+      '<div id="prPrevIn" style="position:absolute;outline:1px dashed #94a3b8;display:flex;align-items:center;justify-content:center">' +
+      '<img id="prPrevImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div></div>' +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Paper size</label>' +
-      `<select id="prSize" style="width:100%;margin-bottom:10px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">${opts}</select>` +
+      `<select id="prSize" style="width:100%;margin-bottom:8px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">${opts}</select>` +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Orientation</label>' +
-      '<select id="prOrient" style="width:100%;margin-bottom:12px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">' +
+      '<select id="prOrient" style="width:100%;margin-bottom:10px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">' +
       '<option value="p">Portrait</option><option value="l">Landscape</option></select>' +
+      '<div style="color:#9ca3af;margin-bottom:6px">Margins (mm)</div>' +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-bottom:12px">' +
+      sides.map(([k, n]) =>
+        `<div style="display:flex;align-items:center;gap:4px">` +
+        `<span style="width:42px;color:#9ca3af">${n}</span>` +
+        `<button data-mg="${k}" data-d="-1" style="width:22px;padding:2px 0;background:#374151;color:#e5e7eb;border:0;border-radius:4px;cursor:pointer">-</button>` +
+        `<b id="mgV_${k}" style="width:22px;text-align:center">10</b>` +
+        `<button data-mg="${k}" data-d="1" style="width:22px;padding:2px 0;background:#374151;color:#e5e7eb;border:0;border-radius:4px;cursor:pointer">+</button></div>`).join('') +
+      '</div>' +
       '<div style="display:flex;gap:8px">' +
       '<button id="prGo" style="flex:1;padding:7px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:600">Print</button>' +
       '<button id="prNo" style="flex:1;padding:7px;background:#374151;color:#e5e7eb;border:0;border-radius:6px;cursor:pointer">Cancel</button></div>';
     document.body.appendChild(m);
     const sel = () => [+m.querySelector('#prSize').value, m.querySelector('#prOrient').value === 'l'];
-    // shrink the paper's true aspect into a ~150px box so the preview is exact
+    // paper px scale + inner printable box, all in true proportions
+    let K = 1;
     const fit = () => {
       const [i, land] = sel(), p = PAPER[i];
-      const w = land ? p[2] : p[1], h = land ? p[1] : p[2], k = 150 / Math.max(w, h);
-      m.querySelector('#prPrev').style.width = Math.round(w * k) + 'px';
-      m.querySelector('#prPrev').style.height = Math.round(h * k) + 'px';
+      const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
+      K = 160 / Math.max(w, h);
+      const pv = m.querySelector('#prPrev'), pin = m.querySelector('#prPrevIn');
+      pv.style.width = Math.round(w * K) + 'px';
+      pv.style.height = Math.round(h * K) + 'px';
+      pin.style.left = Math.round(mg.l * K) + 'px';
+      pin.style.top = Math.round(mg.t * K) + 'px';
+      pin.style.width = Math.max(4, Math.round((w - mg.l - mg.r) * K)) + 'px';
+      pin.style.height = Math.max(4, Math.round((h - mg.t - mg.b) * K)) + 'px';
     };
     m.querySelector('#prSize').onchange = fit;
     m.querySelector('#prOrient').onchange = fit;
     m.querySelector('#prNo').onclick = () => m.remove();
+    m.querySelectorAll('[data-mg]').forEach(b => b.onclick = () => {
+      const k = b.dataset.mg;
+      mg[k] = Math.max(0, Math.min(60, mg[k] + (+b.dataset.d)));
+      m.querySelector('#mgV_' + k).textContent = mg[k];
+      fit();
+    });
     fit();
     // bake once â€” the same image feeds both the preview and the real print
     const bakeP = bakeOut();
@@ -1042,7 +1069,7 @@
       const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
       const out = await bakeP;
       const st = document.createElement('style');
-      st.textContent = `@page{size:${w}mm ${h}mm;margin:0}` +
+      st.textContent = `@page{size:${w}mm ${h}mm;margin:${mg.t}mm ${mg.r}mm ${mg.b}mm ${mg.l}mm}` +
         '@media print{body>*:not(#printSheet){display:none!important}#printSheet{display:block!important;position:fixed;inset:0}' +
         '#printSheet img{width:100%;height:100%;object-fit:contain}}';
       document.head.appendChild(st);
