@@ -40,37 +40,15 @@ document.addEventListener('DOMContentLoaded', () => {
     return; // no launcher here
   }
 
-  // Install button — stream the setup with a live % on the button itself,
-  // then save it; falls back to a plain download if streaming fails
+  // Install button — let the browser handle the download natively: its own
+  // download bar shows live % / MB and can resume after stalls. (Streaming
+  // the 111MB exe into page memory stalls forever on slow networks.)
   const dl = $('#dlWin');
-  if (dl) dl.addEventListener('click', async e => {
-    e.preventDefault();
-    if (dl.dataset.busy) return;
-    dl.dataset.busy = '1';
+  if (dl) dl.addEventListener('click', () => {
     const sub = $('#dlWinSub'), lbl = $('#dlWinLbl');
-    try {
-      const res = await fetch('https://github.com/screensnipbd/screen-snip-bd/releases/latest/download/ScreenSnipBD-Setup.exe');
-      if (!res.ok || !res.body) throw 0;
-      const total = +res.headers.get('content-length') || 0;
-      const rd = res.body.getReader(), chunks = [];
-      let got = 0;
-      for (;;) {
-        const { done, value } = await rd.read();
-        if (done) break;
-        chunks.push(value); got += value.length;
-        if (lbl) lbl.textContent = total ? 'Downloading… ' + Math.floor(got / total * 100) + '%'
-                                       : 'Downloading… ' + (got / 1048576).toFixed(0) + ' MB';
-      }
-      const url = URL.createObjectURL(new Blob(chunks, { type: 'application/octet-stream' }));
-      const a = document.createElement('a');
-      a.href = url; a.download = 'ScreenSnipBD-Setup.exe'; a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 5000);
-      if (lbl) lbl.textContent = '✔ Downloaded';
-      if (sub) sub.textContent = 'Open ScreenSnipBD-Setup.exe — it installs by itself';
-    } catch (_) {
-      location.href = 'https://github.com/screensnipbd/screen-snip-bd/releases/latest/download/ScreenSnipBD-Setup.exe';
-      delete dl.dataset.busy;
-    }
+    if (lbl) lbl.textContent = '⬇ Downloading…';
+    if (sub) sub.textContent = '111 MB — progress is in the browser download bar (Ctrl+J)';
+    setTimeout(() => { if (lbl) lbl.textContent = 'Install'; }, 30000);
   });
 
   // widget window: mirror the recorder state into the control strip
