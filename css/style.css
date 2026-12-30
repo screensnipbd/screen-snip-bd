@@ -1,0 +1,255 @@
+/* ============ Screen Snip.BD — minimal launcher + snip/recorder ============ */
+:root{
+  --bg:#10141c; --panel:rgba(20,25,36,.94); --line:#2c3547; --txt:#e9eef7;
+  --muted:#8b97a9; --acc:#3b82f6; --ok:#22c55e; --danger:#ef4444;
+  --shadow:0 12px 36px rgba(0,0,0,.5);
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%;overflow:hidden;background:transparent}
+body{font-family:"Segoe UI",system-ui,Arial,sans-serif;color:var(--txt);background:radial-gradient(circle at 50% 25%, #141a26, #0b0f16)}
+.electron body{background:transparent}
+.hidden{display:none!important}
+button{font:inherit;color:inherit;background:none;border:none;cursor:pointer}
+label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+input[type=color]{width:30px;height:26px;border:1px solid var(--line);border-radius:6px;background:none;padding:1px}
+input[type=range]{accent-color:var(--acc);width:80px}
+select{background:#1a2130;border:1px solid var(--line);color:var(--txt);border-radius:7px;padding:4px 7px;font:inherit;font-size:12px;max-width:150px}
+.muted{color:var(--muted)} .primary{background:var(--acc);color:#fff;font-weight:600}
+
+/* ---------- launcher widget ---------- */
+#widget{position:fixed;z-index:800;right:18px;top:60px;width:54px;background:var(--panel);border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:center;padding:5px 4px 8px;user-select:none}
+.w-top{display:flex;gap:2px;margin-bottom:6px}
+.w-top button{width:20px;height:18px;border-radius:6px;font-size:11px;color:var(--muted);display:grid;place-items:center}
+.w-top button:hover{background:rgba(255,255,255,.12);color:#fff}
+#wClose:hover{background:var(--danger);color:#fff}
+.w-btn{width:42px;height:52px;border-radius:10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;margin-top:4px}
+.w-btn:hover{background:var(--acc)}
+.w-ic{font-size:19px} .w-tx{font-size:9px;color:var(--muted)}
+.w-btn:hover .w-tx{color:#fff}
+#widgetMini{position:fixed;z-index:800;right:14px;top:60px;width:34px;height:34px;border-radius:50%;background:var(--panel);border:1px solid var(--acc);display:grid;place-items:center;font-size:16px;cursor:pointer}
+
+/* ---------- region select ---------- */
+#regionOverlay{position:fixed;inset:0;z-index:920;cursor:crosshair;background:rgba(0,0,0,.15)}
+#regionCanvas{position:absolute;inset:0;width:100%;height:100%}
+#regionBox{position:absolute;border:2px solid var(--acc);box-shadow:0 0 0 9999px rgba(0,0,0,.55)}
+.rh{position:absolute;width:11px;height:11px;background:#fff;border:2px solid var(--acc);border-radius:50%}
+.rh.nw{left:-7px;top:-7px;cursor:nwse-resize}.rh.n{left:50%;top:-7px;margin-left:-5px;cursor:ns-resize}
+.rh.ne{right:-7px;top:-7px;cursor:nesw-resize}.rh.w{left:-7px;top:50%;margin-top:-5px;cursor:ew-resize}
+.rh.e{right:-7px;top:50%;margin-top:-5px;cursor:ew-resize}.rh.sw{left:-7px;bottom:-7px;cursor:nesw-resize}
+.rh.s{left:50%;bottom:-7px;margin-left:-5px;cursor:ns-resize}.rh.se{right:-7px;bottom:-7px;cursor:nwse-resize}
+.r-size{position:absolute;bottom:-24px;right:0;background:var(--acc);color:#fff;font-size:11px;padding:2px 8px;border-radius:5px;white-space:nowrap}
+#regionHint{position:fixed;top:26px;left:50%;transform:translateX(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 18px;font-size:13px;color:var(--txt);box-shadow:var(--shadow);pointer-events:none}
+#regionCancel{position:fixed;top:24px;right:26px;background:var(--danger);color:#fff;border-radius:9px;padding:7px 14px;font-size:13px;font-weight:600;box-shadow:var(--shadow);cursor:pointer;z-index:5}
+#regionCancel:hover{background:#c62828}
+
+/* ---------- snip edit panel ---------- */
+#editStage{position:fixed;inset:0;z-index:940;background:rgba(6,9,15,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+.edit-canvas-wrap{position:relative;box-shadow:var(--shadow);line-height:0}
+#editCanvas{display:block;border-radius:2px;cursor:crosshair}
+#objLayer{position:absolute;inset:0;line-height:normal;pointer-events:none}
+.tbox,.imgbox{pointer-events:auto}
+.edit-bar{display:flex;align-items:center;gap:4px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:8px 10px;box-shadow:var(--shadow);flex-wrap:wrap;justify-content:center;max-width:92vw}
+.eb{min-width:36px;height:34px;border-radius:9px;font-size:15px;display:grid;place-items:center;color:#dbe3ee;padding:0 8px}
+.eb:hover{background:rgba(255,255,255,.1)}
+.eb.on{background:var(--acc);color:#fff}
+.eb.mini{font-size:12px}
+.eb.danger:hover{background:var(--danger)}
+.eb-sep{width:1px;height:22px;background:var(--line);margin:0 6px}
+.edit-opts{display:flex;align-items:center;gap:14px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:7px 16px;box-shadow:var(--shadow);flex-wrap:wrap;justify-content:center}
+
+/* movable text boxes & images on the snip */
+.tbox{position:absolute;border:1.5px dashed var(--acc);border-radius:6px;min-width:60px;min-height:30px;background:rgba(59,130,246,.06)}
+.tbox .tb-text{width:100%;height:100%;padding:4px 6px;outline:none;cursor:text;overflow:hidden;word-break:break-word}
+.tbox .tb-drag{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:5px;background:var(--acc);color:#fff;font-size:10px;display:grid;place-items:center;cursor:move}
+.tbox .tb-x{position:absolute;right:-9px;top:-9px;width:18px;height:18px;border-radius:5px;background:var(--danger);color:#fff;font-size:10px;display:grid;place-items:center;cursor:pointer}
+.tbox .tb-rs{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;border-radius:4px;background:var(--acc);cursor:nwse-resize}
+/* committed text — border & handles hidden until double-clicked */
+.tbox.flat{border-color:transparent;background:none}
+.tbox.flat .tb-drag,.tbox.flat .tb-x,.tbox.flat .tb-rs{display:none}
+.tbox.flat .tb-text{cursor:default}
+.imgbox{position:absolute;border:1.5px dashed var(--ok);border-radius:6px;overflow:visible}
+.imgbox img{width:100%;height:100%;display:block;pointer-events:none;border-radius:5px}
+.imgbox .tb-drag{position:absolute;left:-9px;top:-9px;width:18px;height:18px;border-radius:5px;background:var(--ok);color:#fff;font-size:10px;display:grid;place-items:center;cursor:move}
+.imgbox .tb-x{position:absolute;right:-9px;top:-9px;width:18px;height:18px;border-radius:5px;background:var(--danger);color:#fff;font-size:10px;display:grid;place-items:center;cursor:pointer}
+.imgbox .tb-rs{position:absolute;right:-7px;bottom:-7px;width:14px;height:14px;border-radius:4px;background:var(--ok);cursor:nwse-resize}
+
+/* ---------- recorder bar ---------- */
+#recBar{position:fixed;z-index:960;right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:10px 7px;box-shadow:var(--shadow)}
+.rb-grip{cursor:grab;color:var(--muted);letter-spacing:-2px;margin-bottom:2px}
+#rbTime{font-variant-numeric:tabular-nums;font-size:13px;margin:0 5px;min-width:46px}
+.rdot{width:8px;height:8px;border-radius:50%;background:var(--danger);animation:blink 1.1s infinite}
+@keyframes blink{50%{opacity:.2}}
+.rb{width:34px;height:32px;border-radius:8px;font-size:15px;display:grid;place-items:center;color:#dbe3ee}
+.rb:hover{background:rgba(255,255,255,.1)}
+.rb.on{background:var(--acc);color:#fff}
+.rb.off{opacity:.35}
+.rb.stop{color:#f87171}
+#recBarMini{position:fixed;z-index:960;right:14px;top:50%;transform:translateY(-50%);background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:6px;align-items:center;color:#f87171}
+#recBarMini button{color:#fff}
+
+/* draw layer + tools */
+#drawLayer{position:fixed;inset:0;z-index:930}
+#drawTools{position:fixed;z-index:961;right:66px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;gap:5px;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:8px;box-shadow:var(--shadow);align-items:center}
+#drawTools input[type=range]{width:70px}
+
+/* recording boundary — light frame around the area being captured */
+/* outline sits OUTSIDE the crop edge, so the frame never lands in the video.
+ * Interior must stay fully transparent: any painted pixel captures clicks,
+ * which would swallow desktop clicks inside the crop area. */
+#recBoundary{position:fixed;z-index:925;outline:2px dashed rgba(96,165,250,.95);border-radius:6px;pointer-events:auto;cursor:move;animation:recPulse 2s infinite}
+.recb-x{position:absolute;top:-27px;right:0;background:var(--danger);color:#fff;border:none;border-radius:6px;width:22px;height:21px;font-size:12px;font-weight:700;cursor:pointer;display:grid;place-items:center}
+.recb-x:hover{background:#c62828}
+.bh{position:absolute;width:12px;height:12px;background:#fff;border:2px solid #60a5fa;border-radius:50%;z-index:2}
+.bh.nw{left:-13px;top:-13px;cursor:nwse-resize}.bh.ne{right:-13px;top:-13px;cursor:nesw-resize}
+.bh.sw{left:-13px;bottom:-13px;cursor:nesw-resize}.bh.se{right:-13px;bottom:-13px;cursor:nwse-resize}
+@keyframes recPulse{50%{outline-color:rgba(147,197,253,.55)}}
+.recb-tag{position:absolute;top:-24px;left:0;background:rgba(239,68,68,.95);color:#fff;font-size:11px;font-weight:700;padding:2px 9px;border-radius:6px;letter-spacing:.5px}
+
+/* webcam pip */
+#camPip{position:fixed;z-index:935;right:36px;bottom:110px;width:170px;height:220px;cursor:grab}
+#camPip .cam-frame{position:absolute;inset:0;border-radius:50%;border:3px solid var(--acc);overflow:hidden;background:#000;box-shadow:var(--shadow)}
+#camPip video{width:100%;height:100%;object-fit:cover;transform:scaleX(-1)}
+#camPip .cam-x,#camPip .cam-shape{position:absolute;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.75);border:1.5px solid rgba(255,255,255,.35);color:#fff;font-size:11px;display:grid;place-items:center;z-index:2;cursor:pointer}
+#camPip .cam-x{top:-8px;right:-8px;background:var(--danger)}
+#camPip .cam-shape{top:-8px;left:-8px}
+#camPip .cam-rs{position:absolute;right:-7px;bottom:-7px;width:18px;height:18px;border-radius:5px;background:var(--acc);border:2px solid #fff;cursor:nwse-resize;z-index:2}
+#camPip .cam-x,#camPip .cam-shape,#camPip .cam-rs{opacity:0;transition:opacity .15s;pointer-events:none}
+#camPip:hover .cam-x,#camPip:hover .cam-shape,#camPip:hover .cam-rs{opacity:1;pointer-events:auto}
+#camPip.rect .cam-frame{border-radius:14px}
+
+/* countdown / modal / toast */
+#countdown{position:fixed;inset:0;z-index:970;display:grid;place-items:center;background:rgba(0,0,0,.45)}
+#countNum{font-size:130px;font-weight:800;color:#fff;text-shadow:0 6px 40px rgba(0,0,0,.6);animation:pop .9s infinite}
+@keyframes pop{0%{transform:scale(1.5);opacity:0}30%{transform:scale(1);opacity:1}}
+#modal{position:fixed;inset:0;z-index:990;background:rgba(0,0,0,.55);display:grid;place-items:center}
+.mbox{background:#161c28;border:1px solid var(--line);border-radius:14px;min-width:320px;max-width:460px;box-shadow:var(--shadow);overflow:hidden}
+.mtitle{padding:13px 16px;font-weight:700;border-bottom:1px solid var(--line)}
+.mbody{padding:14px 16px;display:flex;flex-direction:column;gap:9px;font-size:14px}
+.mbody input[type=text]{background:#1a2130;border:1px solid var(--line);color:var(--txt);border-radius:8px;padding:7px 10px;width:100%;font:inherit}
+.mfoot{padding:11px 16px;display:flex;gap:9px;justify-content:flex-end;border-top:1px solid var(--line)}
+.mfoot button{padding:7px 15px;border-radius:8px;background:#1a2130;border:1px solid var(--line);font-size:13px}
+.mfoot button.primary{background:var(--acc);border-color:var(--acc);color:#fff}
+#toasts{position:fixed;bottom:22px;right:22px;z-index:999;display:flex;flex-direction:column;gap:8px}
+.toast{background:#161c28;border:1px solid var(--line);border-left:4px solid var(--acc);border-radius:10px;padding:10px 15px;font-size:13px;box-shadow:var(--shadow);animation:slide .25s;max-width:320px}
+.toast.ok{border-left-color:var(--ok)} .toast.err{border-left-color:var(--danger)}
+@keyframes slide{from{transform:translateX(40px);opacity:0}}
+
+/* ============ v2 markup rules ============ */
+.w-glass{background:var(--panel);border:1px solid var(--line);backdrop-filter:blur(10px)}
+#widget{gap:2px}
+.w-btn svg{width:22px;height:22px}
+.w-btn span{font-size:9px;color:var(--muted)}
+.w-btn.w-rec:hover{background:#e53935}
+.w-btn:hover svg{color:#fff}
+
+#editWrap{position:relative;box-shadow:var(--shadow);line-height:0}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:13px;box-shadow:var(--shadow)}
+
+#editBar{display:flex;align-items:center;gap:3px;flex-wrap:wrap;justify-content:center;max-width:94vw;padding:4px 8px;border-radius:2px;border-bottom:none;box-sizing:border-box}
+#editBar button{min-width:25px;height:24px;border-radius:4px;font-size:12px;display:inline-grid;place-items:center;color:#dbe3ee;padding:0 6px}
+#editBar button:hover{background:rgba(255,255,255,.1)}
+#editBar button.on{background:var(--acc);color:#fff}
+#editBar select,#editBar input[type=color]{height:22px;font-size:11px}
+.eb-group{display:flex;align-items:center;gap:2px;padding:0 5px;border-right:1px solid var(--line)}
+.eb-group:last-child{border-right:none}
+.eb-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
+.eb-range{display:inline-flex;align-items:center;gap:5px;font-size:11px}
+.eb-range b{font-size:11px;min-width:16px;text-align:center;color:#fff}
+.eb-right{margin-left:auto}
+.eb-go{background:var(--ok)!important;color:#fff!important;font-weight:600}
+.eb-sub{background:#1a2130;border:1px solid var(--line)}
+#editStage{display:flex}
+
+#recBar button{width:33px;height:31px;border-radius:8px;font-size:15px;display:grid;place-items:center;color:#dbe3ee}
+#recBar button:hover{background:rgba(255,255,255,.1)}
+#recBar button.off{opacity:.35}
+#recBar button.on{background:var(--acc);color:#fff}
+#recBar .rb-stop{color:#f87171}
+.rb-live{width:8px;height:8px;border-radius:50%;background:var(--danger);animation:blink 1.1s infinite;display:inline-block}
+
+#drawTools button{width:34px;height:32px;border-radius:8px;font-size:15px;display:grid;place-items:center;color:#dbe3ee}
+#drawTools button:hover{background:rgba(255,255,255,.1)}
+#drawTools button.on{background:var(--acc);color:#fff}
+#drawTools span{font-size:14px}
+
+.cam-shape,.cam-x{position:absolute;width:22px;height:22px;border-radius:50%;background:rgba(0,0,0,.65);color:#fff;font-size:11px;display:grid;place-items:center;z-index:2}
+
+/* electron widget window — park the panel in the window's own corner */
+.electron #widget{right:1px;top:1px}
+.electron #widgetMini{right:2px;top:2px}
+.electron body{cursor:default}
+/* overlay window: no launcher, fully transparent surface */
+.overlay-mode #widget,.overlay-mode #widgetMini{display:none}
+
+/* recording control strip — widget window becomes a right-edge panel that is
+ * excluded from screen capture, so none of it appears in the video */
+body.rec-ui #widget,body.rec-ui #widgetMini{display:none}
+body.rec-ui #recBar{right:8px}
+body.rec-ui #drawTools{right:74px}
+body.rec-ui #recBarMini{right:8px}
+body.rec-ui #camPip,body.rec-ui #recBoundary,body.rec-ui #drawLayer{display:none}
+body.rec-ui #toasts{right:4px;bottom:8px;left:4px}
+body.rec-ui #toasts .toast{font-size:11px;padding:7px 9px}
+.overlay-mode body{background:transparent}
+
+/* ── fresh indigo-violet look for widget + edit bar ── */
+#widget{background:linear-gradient(165deg,#4f46e5,#7c3aed);border-color:#a78bfa}
+#widget .w-top button{color:#ddd6fe}
+#widget .w-top button:hover{background:rgba(255,255,255,.2);color:#fff}
+.w-btn{color:#eef2ff}
+.w-btn span{color:#e0e7ff}
+.w-btn svg{color:#e0e7ff}
+.w-btn:hover{background:#4338ca}
+.w-btn.w-rec:hover{background:#e53935}
+#widgetMini{background:linear-gradient(165deg,#4f46e5,#7c3aed);border-color:#a78bfa}
+
+#editBar{background:linear-gradient(165deg,#4338ca,#6d28d9);border-color:#a78bfa}
+#editBar .eb-label{color:#c7d2fe}
+#editBar button{color:#eef2ff}
+#editBar button:hover{background:rgba(255,255,255,.18)}
+#editBar .eb-sub{background:rgba(0,0,0,.25);border-color:#a78bfa}
+#editBar select{background:rgba(0,0,0,.3);border-color:#a78bfa;color:#eef2ff}
+#editBar .eb-group{border-right-color:#a78bfa}
+
+/* single big center install button � downloads the Windows installer directly */
+#dlWin{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 40px;border:1px solid #a78bfa;border-radius:20px;font:600 22px/1.2 'Segoe UI',system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#4f46e5,#7c3aed);box-shadow:0 12px 40px rgba(124,58,237,.5);z-index:60;transition:transform .15s,filter .15s;text-decoration:none}
+#dlWin:hover{transform:translate(-50%,-50%) scale(1.05);filter:brightness(1.12)}
+#dlWin .ib-ic{font-size:28px}
+#dlWin small{font-weight:400;font-size:12px;opacity:.85}
+
+/* never show the install button inside the tiny Electron widget window */
+.electron #dlWin{display:none}
+
+
+/* ---- tactile button design: every button visibly presses on click ---- */
+button{
+  border:1px solid rgba(255,255,255,.13);
+  background:linear-gradient(180deg,rgba(255,255,255,.10),rgba(255,255,255,.03));
+  border-radius:8px;
+  box-shadow:0 2px 5px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.10);
+  transition:transform .07s ease,box-shadow .07s ease,filter .12s,background .12s;
+}
+button:hover{filter:brightness(1.22)}
+button:active{
+  transform:translateY(1px) scale(.92);
+  box-shadow:inset 0 3px 8px rgba(0,0,0,.6);
+  filter:brightness(.82);
+}
+button.on{
+  background:linear-gradient(180deg,#4f8ff7,#3b82f6)!important;
+  box-shadow:0 0 0 1px rgba(96,165,250,.9),0 0 14px rgba(59,130,246,.5),inset 0 1px 0 rgba(255,255,255,.25);
+}
+
+/* font +/- chips on the textbox + hover font-size tip */
+.tbox .tb-fs{position:absolute;left:-8px;bottom:-10px;display:flex;gap:3px;z-index:3}
+.tbox .fsb{min-width:21px;height:18px;padding:0 4px;border-radius:5px;background:#0ea5e9;color:#fff;font-size:10px;font-weight:700;display:grid;place-items:center;cursor:pointer;user-select:none;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+.tbox .fsb:hover{background:#38bdf8}
+.tbox.flat .tb-fs{display:none}
+.fs-tip{position:fixed;z-index:1000;background:#0f172a;border:1px solid #60a5fa;color:#e0f2fe;font-size:11px;padding:2px 8px;border-radius:6px;pointer-events:none;display:none;box-shadow:0 2px 8px rgba(0,0,0,.45);white-space:nowrap}
+
+/* committed image boxes: handles & dashed frame vanish until double-clicked */
+.imgbox.flat{border-color:transparent}
+.imgbox.flat .tb-drag,.imgbox.flat .tb-x,.imgbox.flat .tb-rs{display:none}
+
+/* replace-mode textbox: transparent so the patched original bg shows through */
+.tbox.naked{background:transparent!important;border-color:rgba(59,130,246,.28)!important}
