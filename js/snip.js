@@ -1004,10 +1004,14 @@
     m.id = 'printMenu';
     m.style.cssText = 'position:fixed;top:64px;right:14px;z-index:99999;background:#111827;color:#e5e7eb;' +
       'border:1px solid #374151;border-radius:10px;padding:14px;font:13px system-ui,sans-serif;' +
-      'box-shadow:0 8px 30px rgba(0,0,0,.55);min-width:220px';
+      'box-shadow:0 8px 30px rgba(0,0,0,.55);width:240px';
     const opts = PAPER.map((p, i) => `<option value="${i}">${p[0]}  (${p[1]} x ${p[2]} mm)</option>`).join('');
     m.innerHTML =
       '<div style="font-weight:600;margin-bottom:10px">Print snip</div>' +
+      // live paper preview â€” resizes to the chosen paper's aspect ratio
+      '<div id="prPrev" style="margin:0 auto 10px;background:#fff;border:1px solid #4b5563;' +
+      'box-shadow:0 1px 4px rgba(0,0,0,.4);overflow:hidden;display:flex;align-items:center;justify-content:center">' +
+      '<img id="prPrevImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div>' +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Paper size</label>' +
       `<select id="prSize" style="width:100%;margin-bottom:10px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">${opts}</select>` +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Orientation</label>' +
@@ -1017,17 +1021,29 @@
       '<button id="prGo" style="flex:1;padding:7px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:600">Print</button>' +
       '<button id="prNo" style="flex:1;padding:7px;background:#374151;color:#e5e7eb;border:0;border-radius:6px;cursor:pointer">Cancel</button></div>';
     document.body.appendChild(m);
+    const sel = () => [+m.querySelector('#prSize').value, m.querySelector('#prOrient').value === 'l'];
+    // shrink the paper's true aspect into a ~150px box so the preview is exact
+    const fit = () => {
+      const [i, land] = sel(), p = PAPER[i];
+      const w = land ? p[2] : p[1], h = land ? p[1] : p[2], k = 150 / Math.max(w, h);
+      m.querySelector('#prPrev').style.width = Math.round(w * k) + 'px';
+      m.querySelector('#prPrev').style.height = Math.round(h * k) + 'px';
+    };
+    m.querySelector('#prSize').onchange = fit;
+    m.querySelector('#prOrient').onchange = fit;
     m.querySelector('#prNo').onclick = () => m.remove();
+    fit();
+    // bake once â€” the same image feeds both the preview and the real print
+    const bakeP = bakeOut();
+    bakeP.then(out => { if (document.body.contains(m)) m.querySelector('#prPrevImg').src = out.toDataURL('image/png'); });
     m.querySelector('#prGo').onclick = async () => {
-      const p = PAPER[+m.querySelector('#prSize').value];
-      const land = m.querySelector('#prOrient').value === 'l';
+      const [i, land] = sel(), p = PAPER[i];
       m.remove();
       const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
-      const out = await bakeOut();
+      const out = await bakeP;
       const st = document.createElement('style');
       st.textContent = `@page{size:${w}mm ${h}mm;margin:0}` +
-        '@media print{body>*:not(#printSheet){display:none!important}' +
-        '#printSheet{display:block!important;position:fixed;inset:0}' +
+        '@media print{body>*:not(#printSheet){display:none!important}#printSheet{display:block!important;position:fixed;inset:0}' +
         '#printSheet img{width:100%;height:100%;object-fit:contain}}';
       document.head.appendChild(st);
       const holder = document.createElement('div');
@@ -1043,7 +1059,6 @@
       if (img.complete) img.onload();
     };
   }
-
   function wrapText(x, text, px, py, maxW, lh) {
     const words = text.split(/\n|\s/).filter(Boolean);
     let line = '', yy = py;
