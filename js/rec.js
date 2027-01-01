@@ -4,7 +4,7 @@
     stream: null, video: null, micSt: null, camSt: null, camV: null,
     canvas: null, ctx: null, rec: null, chunks: [], crop: null,
     actx: null, dest: null, micGain: null, sysGain: null,
-    shapes: [], clicks: [], raf: 0, t0: 0, accT: 0, pauseT: 0, state: 'idle'
+    shapes: [], redoSt: [], clicks: [], raf: 0, t0: 0, accT: 0, pauseT: 0, state: 'idle'
   };
   let drawTool = 'pen', drawing = null, drawOn = false, dtFill = false, selShape = null, selDrag = null;
   let busy = false;
@@ -255,6 +255,10 @@
     if (selShape.size !== undefined) selShape.size = +$('#drawFont').value;
     drawPreview();
   }
+  // undo/redo stacks for drawn marks
+  function pushShape(s) { R.shapes.push(s); R.redoSt = []; }
+  function undoShape() { const s = R.shapes.pop(); if (s) { R.redoSt.push(s); selShape = null; } drawPreview(); }
+  function redoShape() { const s = R.redoSt.pop(); if (s) { R.shapes.push(s); selShape = null; } drawPreview(); }
 
   /* ---------- draw layer preview (DOM, same shapes in client px) ---------- */
   function drawPreview() {
@@ -420,7 +424,7 @@
     [R.stream, R.micSt, R.camSt].forEach(s => s && s.getTracks().forEach(t => t.stop()));
     if (R.actx) R.actx.close().catch(() => {});
     R.stream = R.video = R.micSt = R.camSt = R.camV = R.rec = R.actx = R.dest = null;
-    R.crop = null; R.shapes = []; drawing = null; selShape = null; selDrag = null; R.state = 'idle';
+    R.crop = null; R.shapes = []; R.redoSt = []; drawing = null; selShape = null; selDrag = null; R.state = 'idle';
     const f = $('#drawFilm'); if (f) f.remove();
     $('#camPip').classList.add('hidden');
     const dl = $('#drawLayer');
@@ -508,7 +512,11 @@
       if (!f) { f = document.createElement('div'); f.id = 'drawFilm'; document.body.appendChild(f); }
       const c = R.crop, v = R.video;
       const sx = innerWidth / (v ? v.videoWidth : innerWidth), sy = innerHeight / (v ? v.videoHeight : innerHeight);
-      f.style.cssText = `position:fixed;left:${c.x * sx}px;top:${c.y * sy}px;width:${c.w * sx}px;height:${c.h * sy}px;background:rgba(255,255,255,0.02);pointer-events:none;z-index:4`;
+      // the overlay's painted pixels swallow clicks on Windows — keep the film
+      // short of the right-edge control strip so its buttons stay clickable
+      const rightLimit = EM.on ? innerWidth - 160 : innerWidth;
+      const w = Math.max(0, Math.min(c.w * sx, rightLimit - c.x * sx));
+      f.style.cssText = `position:fixed;left:${c.x * sx}px;top:${c.y * sy}px;width:${w}px;height:${c.h * sy}px;background:rgba(255,255,255,0.02);pointer-events:none;z-index:4`;
     } else if (f) f.remove();
   }
   // the tool stays armed after each mark (snip-style) — Esc or ⌖ releases it
@@ -537,6 +545,7 @@
       $('#drawClose').onclick = () => act('drawclose');
       $('#dtFill').onclick = function () { this.classList.toggle('on'); act('fill'); };
       $('#dtUndo').onclick = () => act('undo');
+      $('#dtRedo').onclick = () => act('redo');
       $$('#drawTools [data-dt]').forEach(b => b.onclick = () => act({ dt: b.dataset.dt }));
       $('#drawColor').addEventListener('input', e => act({ k: 'color', v: e.target.value }));
       $('#drawThick').addEventListener('input', e => act({ k: 'thick', v: e.target.value }));
@@ -593,7 +602,7 @@
 
     // draw tools
     $$('#drawTools [data-dt]').forEach(b => b.onclick = () => {
-      if (b.dataset.dt === 'clear') { R.shapes = []; selShape = null; drawPreview(); return; }
+      if (b.dataset.dt === 'clear') { R.shapes = []; R.redoSt = []; selShape = null; drawPreview(); return; }
       selShape = null;
       $$('#drawTools [data-dt]').forEach(x => x.classList.remove('on'));
       b.classList.add('on'); drawTool = b.dataset.dt; armTint();
@@ -603,7 +612,8 @@
       this.classList.toggle('on', dtFill);
       if (selShape) { selShape.fillOn = dtFill; drawPreview(); }
     };
-    $('#dtUndo').onclick = () => { R.shapes.pop(); drawPreview(); };
+    $('#dtUndo').onclick = undoShape;
+    $('#dtRedo').onclick = redoShape;
     $('#drawColor').addEventListener('input', restyleShape);
     $('#drawThick').addEventListener('input', restyleShape);
     $('#drawFont').addEventListener('input', restyleShape);
@@ -621,7 +631,7 @@
       const p = evToVideo(e), col = $('#drawColor').value, th = +$('#drawThick').value;
       // a click that lands on a drawn mark selects/drags it — even while a
       // draw tool stays armed; only empty space starts a new mark
-      const hit = hitShape(p);
+      const hit = drawTool === 'select' ? hitShape(p) : null; // only the select tool picks marks — armed tools always draw
       if (hit) {
         selShape = hit;
         selDrag = { last: p };
@@ -634,7 +644,7 @@
       if (drawTool === 'select') { drawPreview(); return; }
       if (drawTool === 'text') { makeRecTbox(p); return; }
       if (drawTool === 'check' || drawTool === 'cross') {
-        R.shapes.push({ t: drawTool, x1: p.x, y1: p.y, color: col, thick: th, size: +$('#drawFont').value });
+        pushShape({ t: drawTool, x1: p.x, y1: p.y, color: col, thick: th, size: +$('#drawFont').value });
         drawPreview(); return;
       }
       drawing = { t: drawTool, x1: p.x, y1: p.y, x2: p.x, y2: p.y, pts: [p], color: col, thick: th, fillOn: dtFill, size: +$('#drawFont').value };
@@ -653,7 +663,7 @@
     });
     window.addEventListener('mouseup', () => {
       if (selDrag) { selDrag = null; return; }
-      if (drawing) { R.shapes.push(drawing); drawing = null; drawPreview(); }
+      if (drawing) { pushShape(drawing); drawing = null; drawPreview(); }
     });
 
     // timer
@@ -676,9 +686,10 @@
       if (a === 'min') return EM.recUI('mini');
       if (a === 'expand') return EM.recUI(true);
       if (a === 'fill') return $('#dtFill').click();
-      if (a === 'undo') { R.shapes.pop(); return drawPreview(); }
+      if (a === 'undo') { undoShape(); return; }
+      if (a === 'redo') { redoShape(); return; }
       if (a === 'drawclose') { if (drawOn) toggleDraw(); return; }
-      if (a.dt === 'clear') { R.shapes = []; selShape = null; return drawPreview(); }
+      if (a.dt === 'clear') { R.shapes = []; R.redoSt = []; selShape = null; return drawPreview(); }
       if (a.dt) {
         selShape = null; drawTool = a.dt;
         $$('#drawTools [data-dt]').forEach(x => x.classList.toggle('on', x.dataset.dt === a.dt));
