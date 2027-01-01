@@ -1,5 +1,5 @@
 /* sw.js — offline cache so the app installs & runs without internet */
-const CACHE = 'screensnipbd-v6';
+const CACHE = 'screensnipbd-v7';
 const ASSETS = [
   './', './index.html', './manifest.json',
   './css/style.css',
