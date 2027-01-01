@@ -2,7 +2,7 @@
 (function () {
   let base = null, ops = [], undoSt = [], redoSt = [];
   let tool = null, drawing = null, fillOn = false, selOp = null, selDrag = null;
-  let stageScale = 1; // image px -> display px
+  let stageScale = 1, fitScale = 1; // image px -> display px (fitScale = the auto-fit size)
 
   const cv = () => $('#editCanvas');
   const objLayer = () => $('#objLayer');
@@ -46,6 +46,7 @@
     objLayer().innerHTML = '';
     const maxW = innerWidth * .92, maxH = innerHeight * .78;
     stageScale = Math.min(maxW / base.width, maxH / base.height, 1);
+    fitScale = stageScale;
     cv().style.width = base.width * stageScale + 'px';
     cv().style.height = base.height * stageScale + 'px';
     $('#editWrap').style.width = base.width * stageScale + 'px';
@@ -58,6 +59,30 @@
     render();
   }
   function closeEditor() { $('#editStage').classList.add('hidden'); EM.mode('widget'); }
+
+  /* Ctrl + / Ctrl - zoom — scales the canvas and every box by the same ratio */
+  function zoomBy(f) {
+    if (!base) return;
+    const ns = Math.min(8, Math.max(0.05, stageScale * f)), r = ns / stageScale;
+    if (r === 1) return;
+    stageScale = ns;
+    cv().style.width = base.width * stageScale + 'px';
+    cv().style.height = base.height * stageScale + 'px';
+    $('#editWrap').style.width = base.width * stageScale + 'px';
+    $('#editWrap').style.height = base.height * stageScale + 'px';
+    $('#editBar').style.width = Math.min(Math.round(base.width * stageScale), Math.round(innerWidth * .94)) + 'px';
+    objLayer().querySelectorAll('.tbox,.imgbox').forEach(b => {
+      b.style.left = parseFloat(b.style.left) * r + 'px';
+      b.style.top = parseFloat(b.style.top) * r + 'px';
+      b.style.width = parseFloat(b.style.width) * r + 'px';
+      b.style.height = parseFloat(b.style.height) * r + 'px';
+      const tx = b.querySelector('.tb-text');
+      if (tx) {
+        ['fontSize', 'paddingLeft', 'paddingTop'].forEach(p => { if (tx.style[p]) tx.style[p] = parseFloat(tx.style[p]) * r + 'px'; });
+        tx.querySelectorAll('*').forEach(el => { if (el.style.fontSize) el.style.fontSize = parseFloat(el.style.fontSize) * r + 'px'; });
+      }
+    });
+  }
 
   function render() {
     const c = cv(), x = c.getContext('2d');
@@ -1002,26 +1027,31 @@
     if (m) { m.remove(); return; }
     m = document.createElement('div');
     m.id = 'printMenu';
-    m.style.cssText = 'position:fixed;top:64px;right:14px;z-index:99999;background:#111827;color:#e5e7eb;' +
-      'border:1px solid #374151;border-radius:10px;padding:14px;font:13px system-ui,sans-serif;' +
-      'box-shadow:0 8px 30px rgba(0,0,0,.55);width:250px';
+    m.style.cssText = 'position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);z-index:99999;background:#111827;color:#e5e7eb;' +
+      'border:1px solid #374151;border-radius:10px;padding:16px;font:13px system-ui,sans-serif;' +
+      'box-shadow:0 8px 30px rgba(0,0,0,.55);display:flex;flex-direction:column;' +
+      'width:' + Math.min(760, innerWidth * 0.94, innerHeight - 16) + 'px;height:' + Math.min(760, innerWidth * 0.94, innerHeight - 16) + 'px'; // square — same height & width
     const opts = PAPER.map((p, i) => `<option value="${i}">${p[0]}  (${p[1]} x ${p[2]} mm)</option>`).join('');
     // margin stepper rows: [side, css-left] â€” value shown in mm, +/- 1mm steps
     const sides = [['t', 'Top'], ['r', 'Right'], ['b', 'Bottom'], ['l', 'Left']];
     const mg = { t: 10, r: 10, b: 10, l: 10 }; // default 10mm all around
     m.innerHTML =
       '<div style="font-weight:600;margin-bottom:10px">Print snip</div>' +
+      '<div style="flex:1;min-height:0;display:flex;gap:16px;align-items:stretch">' +
       // live paper preview: outer box = paper, inner dashed box = printable area,
       // image sits inside it exactly as it will on the page
-      '<div id="prPrev" style="position:relative;margin:0 auto 10px;background:#fff;border:1px solid #4b5563;' +
+      '<div id="prScroll" style="flex:1;min-width:0;overflow:auto;background:#0b1220;border:1px solid #374151;border-radius:8px;padding:14px">' +
+      '<div id="prPrev" style="position:relative;margin:0 auto;background:#fff;border:1px solid #4b5563;' +
       'box-shadow:0 1px 4px rgba(0,0,0,.4);overflow:hidden">' +
-      '<div id="prPrevIn" style="position:absolute;outline:1px dashed #94a3b8;display:flex;align-items:center;justify-content:center">' +
-      '<img id="prPrevImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div></div>' +
+      '<div id="prPrevIn" style="position:absolute;outline:1px dashed #94a3b8;overflow:hidden;display:flex;align-items:center;justify-content:center">' +
+      '<img id="prPrevImg" alt="" style="width:100%;height:100%;object-fit:contain;display:block"></div></div></div>' +
+      '<div style="width:250px;flex:none;overflow:auto">' +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Paper size</label>' +
       `<select id="prSize" style="width:100%;margin-bottom:8px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">${opts}</select>` +
       '<label style="display:block;margin-bottom:4px;color:#9ca3af">Orientation</label>' +
       '<select id="prOrient" style="width:100%;margin-bottom:10px;padding:6px;background:#1f2937;color:#e5e7eb;border:1px solid #4b5563;border-radius:6px">' +
       '<option value="p">Portrait</option><option value="l">Landscape</option></select>' +
+      '<div id="prDims" style="color:#9ca3af;font-size:11px;margin:0 0 8px"></div>' +
       '<div style="color:#9ca3af;margin-bottom:6px">Margins (mm)</div>' +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px 10px;margin-bottom:12px">' +
       sides.map(([k, n]) =>
@@ -1033,22 +1063,32 @@
       '</div>' +
       '<div style="display:flex;gap:8px">' +
       '<button id="prGo" style="flex:1;padding:7px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer;font-weight:600">Print</button>' +
-      '<button id="prNo" style="flex:1;padding:7px;background:#374151;color:#e5e7eb;border:0;border-radius:6px;cursor:pointer">Cancel</button></div>';
+      '<button id="prNo" style="flex:1;padding:7px;background:#374151;color:#e5e7eb;border:0;border-radius:6px;cursor:pointer">Cancel</button></div>' +
+      '</div></div>';
     document.body.appendChild(m);
     const sel = () => [+m.querySelector('#prSize').value, m.querySelector('#prOrient').value === 'l'];
-    // paper px scale + inner printable box, all in true proportions
+    const pv = m.querySelector('#prPrev'), pin = m.querySelector('#prPrevIn'), sc = m.querySelector('#prScroll');
     let K = 1;
-    const fit = () => {
+    const cur = () => {
       const [i, land] = sel(), p = PAPER[i];
-      const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
-      K = 160 / Math.max(w, h);
-      const pv = m.querySelector('#prPrev'), pin = m.querySelector('#prPrevIn');
-      pv.style.width = Math.round(w * K) + 'px';
-      pv.style.height = Math.round(h * K) + 'px';
+      return { w: land ? p[2] : p[1], h: land ? p[1] : p[2] };
+    };
+    // paper px scale + inner printable box, all in true proportions
+    const layoutPaper = () => {
+      const d = cur();
+      pv.style.width = Math.round(d.w * K) + 'px';
+      pv.style.height = Math.round(d.h * K) + 'px';
       pin.style.left = Math.round(mg.l * K) + 'px';
       pin.style.top = Math.round(mg.t * K) + 'px';
-      pin.style.width = Math.max(4, Math.round((w - mg.l - mg.r) * K)) + 'px';
-      pin.style.height = Math.max(4, Math.round((h - mg.t - mg.b) * K)) + 'px';
+      pin.style.width = Math.max(4, Math.round((d.w - mg.l - mg.r) * K)) + 'px';
+      pin.style.height = Math.max(4, Math.round((d.h - mg.t - mg.b) * K)) + 'px';
+      const dims = m.querySelector('#prDims');
+      if (dims) dims.textContent = Math.round(d.w) + ' x ' + Math.round(d.h) + ' mm';
+    };
+    const fit = () => {
+      const d = cur();
+      K = Math.min((sc.clientWidth - 32) / d.w, (sc.clientHeight - 32) / d.h); // fit the paper in view, no scrollbars
+      layoutPaper();
     };
     m.querySelector('#prSize').onchange = fit;
     m.querySelector('#prOrient').onchange = fit;
@@ -1062,15 +1102,19 @@
     fit();
     // bake once â€” the same image feeds both the preview and the real print
     const bakeP = bakeOut();
-    bakeP.then(out => { if (document.body.contains(m)) m.querySelector('#prPrevImg').src = out.toDataURL('image/png'); });
+    bakeP.then(out => {
+      if (!document.body.contains(m)) return;
+      if (out.width > out.height) { m.querySelector('#prOrient').value = 'l'; fit(); }
+      m.querySelector('#prPrevImg').src = out.toDataURL('image/png');
+    });
     m.querySelector('#prGo').onclick = async () => {
-      const [i, land] = sel(), p = PAPER[i];
+      const d = cur();
       m.remove();
-      const w = land ? p[2] : p[1], h = land ? p[1] : p[2];
+      const w = d.w, h = d.h;
       const out = await bakeP;
       const st = document.createElement('style');
       st.textContent = `@page{size:${w}mm ${h}mm;margin:${mg.t}mm ${mg.r}mm ${mg.b}mm ${mg.l}mm}` +
-        '@media print{body>*:not(#printSheet){display:none!important}#printSheet{display:block!important;position:fixed;inset:0}' +
+        '@media print{body>*:not(#printSheet){display:none!important}#printSheet{display:flex!important;position:fixed;inset:0;align-items:center;justify-content:center;overflow:hidden}' +
         '#printSheet img{width:100%;height:100%;object-fit:contain}}';
       document.head.appendChild(st);
       const holder = document.createElement('div');
@@ -1159,6 +1203,7 @@
     $('#ebSave').onclick = () => finishSave(false);
     $('#ebCopy').onclick = () => finishSave(true);
     $('#ebPrint').onclick = printSnip;
+    if ($('#ebMoreBtn')) $('#ebMoreBtn').onclick = () => $('#ebMore').classList.toggle('hidden');
     $('#ebCancel').onclick = closeEditor;
     // — hides the overlay (desktop mode) or closes the stage (browser)
     $('#ebMin').onclick = () => { EM.on ? EM.mode('widget') : closeEditor(); };
@@ -1178,6 +1223,9 @@
       if ($('#editStage').classList.contains('hidden')) return;
       if (e.ctrlKey && e.code === 'KeyZ' && !e.shiftKey) { undo(); e.preventDefault(); }
       if (e.ctrlKey && (e.code === 'KeyY' || (e.shiftKey && e.code === 'KeyZ'))) { redo(); e.preventDefault(); }
+      if (e.ctrlKey && (e.key === '=' || e.key === '+')) { zoomBy(1.15); e.preventDefault(); }
+      if (e.ctrlKey && e.key === '-') { zoomBy(1 / 1.15); e.preventDefault(); }
+      if (e.ctrlKey && e.key === '0') { zoomBy(fitScale / stageScale); e.preventDefault(); }
       if (e.key === 'Delete' && selOp && !e.target.isContentEditable) {
         pushUndo(); ops = ops.filter(o => o !== selOp); selOp = null; render(); e.preventDefault();
       }
