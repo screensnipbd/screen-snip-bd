@@ -43,7 +43,7 @@ select{background:#1a2130;border:1px solid var(--line);color:var(--txt);border-r
 #regionCancel:hover{background:#c62828}
 
 /* ---------- snip edit panel ---------- */
-#editStage{position:fixed;inset:0;z-index:940;background:rgba(6,9,15,.82);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:0}
+#editStage{position:fixed;inset:0;z-index:940;background:rgba(6,9,15,.82);display:flex;flex-direction:column;align-items:center;justify-content:safe center;gap:0;overflow:auto}
 .edit-canvas-wrap{position:relative;box-shadow:var(--shadow);line-height:0}
 #editCanvas{display:block;border-radius:2px;cursor:crosshair}
 #objLayer{position:absolute;inset:0;line-height:normal;pointer-events:none}
@@ -151,6 +151,7 @@ select{background:#1a2130;border:1px solid var(--line);color:var(--txt);border-r
 #editBar button.on{background:var(--acc);color:#fff}
 #editBar select,#editBar input[type=color]{height:22px;font-size:11px}
 .eb-group{display:flex;align-items:center;gap:2px;padding:0 5px;border-right:1px solid var(--line)}
+#ebMore .eb-group{flex:none}
 .eb-group:last-child{border-right:none}
 .eb-label{font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.4px;margin-right:2px}
 .eb-range{display:inline-flex;align-items:center;gap:5px;font-size:11px}
@@ -211,7 +212,7 @@ body.rec-ui #toasts .toast{font-size:11px;padding:7px 9px}
 #editBar select{background:rgba(0,0,0,.3);border-color:#a78bfa;color:#eef2ff}
 #editBar .eb-group{border-right-color:#a78bfa}
 
-/* single big center install button — downloads the Windows installer directly */
+/* single big center install button ï¿½ downloads the Windows installer directly */
 #dlWin{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 40px;border:1px solid #a78bfa;border-radius:20px;font:600 22px/1.2 'Segoe UI',system-ui,sans-serif;color:#fff;background:linear-gradient(135deg,#4f46e5,#7c3aed);box-shadow:0 12px 40px rgba(124,58,237,.5);z-index:60;transition:transform .15s,filter .15s;text-decoration:none}
 #dlWin:hover{transform:translate(-50%,-50%) scale(1.05);filter:brightness(1.12)}
 #dlWin .ib-ic{font-size:28px}
@@ -256,3 +257,14 @@ button.on{
 
 /* distinct hover for the Snip button - green vs the red Record hover */
 #wSnip.w-btn:hover{background:#16a34a}
+
+/* More Tools row â€” compact so it never needs a scrollbar */
+#ebMore .eb-group{flex:none}
+#ebMore .eb-label{font-size:9px}
+#ebMore button{font-size:11px;padding:0 4px;height:22px;min-width:20px}
+#ebMore .eb-range{font-size:10px;gap:3px}
+#ebMore .eb-range input[type=range]{width:55px}
+#ebMore select{max-width:95px;height:20px;font-size:10px}
+#ebMore input[type=color]{width:22px;height:20px;padding:0}
+#ebMore{scrollbar-width:none}
+#ebMore::-webkit-scrollbar{display:none}
